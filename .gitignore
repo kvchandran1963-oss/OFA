@@ -1,0 +1,26 @@
+# Dependencies
+/node_modules/
+/.pnp
+.pnp.js
+
+# Build & Angular CLI cache
+/dist/
+/tmp/
+/out-tsc/
+/.angular/
+/bazel-out/
+
+# IDE & OS
+/.vscode/*
+!/.vscode/extensions.json
+/.idea/
+.DS_Store
+Thumbs.db
+
+# Logs & Environment
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+.env
+*.local
