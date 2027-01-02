@@ -4,9 +4,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MasterCacheStore } from '../../core/cache/master-cache.store';
 import { WorkContextStore } from '../../core/context/work-context.store';
+import { ExcelExchangeService } from '../../core/services/excel-exchange.service';
 import { OfaApiService } from '../../core/services/ofa-api.service';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { ErpAutocompleteComponent } from '../../shared/ui/erp-autocomplete.component';
+import { ExcelImportModalComponent } from '../../shared/ui/excel-import-modal.component';
+import { PagerComponent } from '../../shared/ui/pager.component';
 
 interface JournalLine {
   ledgerId: number;
@@ -19,7 +22,7 @@ interface JournalLine {
 @Component({
   selector: 'ofa-vouchers',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ErpAutocompleteComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ErpAutocompleteComponent, ExcelImportModalComponent, PagerComponent],
   template: `
     @if (mode() === 'list') {
       <div class="tx-page">
@@ -32,6 +35,12 @@ interface JournalLine {
             </div>
           </div>
           <div class="tx-top-actions">
+            <button type="button" class="ofa-btn ofa-btn-outline" (click)="showImportModal.set(true)">
+              <i class="fa-solid fa-file-import"></i> Import Excel
+            </button>
+            <button type="button" class="ofa-btn ofa-btn-outline" (click)="excel.exportWholeDataset('vouchers')">
+              <i class="fa-solid fa-file-excel" style="color:#15803d;"></i> Export Excel
+            </button>
             <button type="button" class="ofa-btn ofa-btn-outline" (click)="load()">
               <i class="fa-solid fa-rotate"></i> Refresh
             </button>
@@ -40,6 +49,13 @@ interface JournalLine {
             </a>
           </div>
         </div>
+
+        <ofa-excel-import-modal
+          kind="vouchers"
+          [open]="showImportModal()"
+          (closed)="showImportModal.set(false)"
+          (imported)="load()">
+        </ofa-excel-import-modal>
 
         <div class="ofa-card">
           <div class="tx-list-toolbar">
@@ -78,6 +94,13 @@ interface JournalLine {
               </tbody>
             </table>
           </div>
+          <ofa-pager
+            [totalCount]="totalVouchers()"
+            [page]="vPage()"
+            [pageSize]="vPageSize()"
+            (pageChange)="goToVPage($event)"
+            (pageSizeChange)="onVPageSizeChange($event)">
+          </ofa-pager>
         </div>
       </div>
     } @else {
@@ -283,6 +306,8 @@ interface JournalLine {
 export class VouchersComponent implements OnInit {
   readonly cache = inject(MasterCacheStore);
   readonly settings = inject(SettingsStore);
+  readonly excel = inject(ExcelExchangeService);
+  readonly showImportModal = signal(false);
   private readonly api = inject(OfaApiService);
   private readonly context = inject(WorkContextStore);
   private readonly route = inject(ActivatedRoute);
@@ -294,6 +319,9 @@ export class VouchersComponent implements OnInit {
   readonly errMsg = signal('');
   readonly okMsg = signal('');
   readonly vouchers = signal<Record<string, unknown>[]>([]);
+  readonly totalVouchers = signal(0);
+  readonly vPage = signal(1);
+  readonly vPageSize = signal(25);
   readonly docTypes = signal<Record<string, any>[]>([]);
   readonly costCentres = signal<Record<string, any>[]>([]);
   readonly agents = signal<Record<string, any>[]>([]);
@@ -468,7 +496,20 @@ export class VouchersComponent implements OnInit {
   }
 
   touch(): void { this.ver.update(v => v + 1); }
-  load(): void { this.api.getVouchers(1, 50).subscribe({ next: res => res.success && res.data && this.vouchers.set(res.data.items as Record<string, unknown>[]), error: () => {} }); }
+  load(resetPage = false): void {
+    if (resetPage) this.vPage.set(1);
+    this.api.getVouchers(this.vPage(), this.vPageSize()).subscribe({
+      next: res => {
+        if (res.success && res.data) {
+          this.vouchers.set(res.data.items as Record<string, unknown>[]);
+          this.totalVouchers.set(Number(res.data.totalCount ?? 0));
+        }
+      },
+      error: () => {}
+    });
+  }
+  goToVPage(p: number): void { this.vPage.set(Math.max(1, p)); this.load(false); }
+  onVPageSizeChange(sz: number): void { this.vPageSize.set(sz || 25); this.load(true); }
 
   typeLabel(t: number): string {
     return t === 1 ? 'Payment' : t === 2 ? 'Receipt' : t === 3 ? 'Journal' : t === 4 ? 'Contra' : t === 5 ? 'Debit Note' : 'Credit Note';

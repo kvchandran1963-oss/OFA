@@ -29,6 +29,8 @@ interface SalesLine {
   gstPercent: number;
   cigCessPercent: number;
   cigCessPerUnit: number;
+  serialOrChassisNo?: string;
+  extraDetails?: string;
 }
 
 interface ExtraLedgerRow {
@@ -400,6 +402,25 @@ type EditorTab = 'sales' | 'other' | 'extra';
                           subPrefix="₹"
                           placeholder="Scan barcode or type item..."
                           (ngModelChange)="onItemSelected($index, $event)"></ofa-erp-autocomplete>
+                        @if (itemProfile(line.itemId); as prof) {
+                          @if (prof.kind === 'Vehicle') {
+                            <div style="display:flex;gap:0.35rem;margin-top:0.3rem;flex-wrap:wrap;">
+                              <input [(ngModel)]="line.serialOrChassisNo" [name]="'sVehCh_' + $index" placeholder="Chassis / Reg No" style="flex:1;min-width:110px;height:28px;font-size:0.75rem;" />
+                              <input [(ngModel)]="line.extraDetails" [name]="'sVehEx_' + $index" placeholder="Model Year / Engine" style="flex:1;min-width:110px;height:28px;font-size:0.75rem;" />
+                            </div>
+                          } @else if (prof.kind === 'Electronics') {
+                            <div style="margin-top:0.3rem;">
+                              <input [(ngModel)]="line.serialOrChassisNo" [name]="'sImei_' + $index" placeholder="IMEI / Serial No" style="width:100%;height:28px;font-size:0.75rem;" />
+                            </div>
+                          } @else if (prof.kind === 'Medicine') {
+                            <div style="display:flex;gap:0.35rem;margin-top:0.25rem;flex-wrap:wrap;font-size:0.72rem;color:#0369a1;">
+                              <span style="background:#e0f2fe;padding:0.1rem 0.4rem;border-radius:4px;">{{ prof.attrs['storageTemp'] || 'Room Temp' }} · {{ prof.attrs['scheduleType'] || 'OTC' }}</span>
+                              @if (!settings.getBool('inventory.batchTrackingEnabled')) {
+                                <input [(ngModel)]="line.batchNo" [name]="'sMedBat_' + $index" placeholder="Batch #" style="width:85px;height:26px;font-size:0.74rem;" />
+                              }
+                            </div>
+                          }
+                        }
                       </td>
                       @if (settings.getBool('inventory.batchTrackingEnabled')) {
                         <td><input type="text" class="batch-in" [(ngModel)]="line.batchNo" placeholder="Auto FEFO" /></td>
@@ -557,6 +578,7 @@ export class SalesEditorComponent implements OnInit {
 
   readonly loadedInvoice = signal<PrintableInvoice | null>(null);
   readonly printFormats = signal<PrintTemplateRecord[]>([]);
+  readonly itemTypes = signal<Record<string, any>[]>([]);
   selectedFormatCode = '';
   readonly saving = signal(false);
   readonly showQuickCust = signal(false);
@@ -654,6 +676,7 @@ export class SalesEditorComponent implements OnInit {
     const branchId = this.context.branchId();
 
     this.api.getPrintFormats('Sales').subscribe(res => res.success && res.data && this.printFormats.set(res.data as unknown as PrintTemplateRecord[]));
+    this.api.getList('masters/item-types').subscribe(r => r.success && r.data && this.itemTypes.set(r.data));
     this.api.getGodowns(branchId).subscribe(res => {
       if (res.success && res.data) {
         const list = res.data as Record<string, unknown>[];
@@ -811,7 +834,8 @@ export class SalesEditorComponent implements OnInit {
       lines: validLines.map(l => ({
         itemId: l.itemId, godownId: this.godownId, batchNo: l.batchNo.trim() ? l.batchNo.trim() : null,
         quantity: l.qty, freeQuantity: l.freeQty, unitPrice: l.price, discountPercent: l.discountPercent,
-        length: l.length, width: l.width, pieceCount: 1, discountAmount: 0
+        length: l.length, width: l.width, pieceCount: 1, discountAmount: 0,
+        serialOrChassisNo: l.serialOrChassisNo || null, extraDetails: l.extraDetails || null
       }))
     }).subscribe({
       next: res => {
@@ -907,9 +931,21 @@ export class SalesEditorComponent implements OnInit {
     });
   }
 
+  itemProfile(itemId: number): { kind: string; attrs: Record<string, any> } {
+    if (!itemId) return { kind: 'Standard', attrs: {} };
+    const it = this.cache.items().find(x => Number(x['id']) === Number(itemId));
+    if (!it) return { kind: 'Standard', attrs: {} };
+    const t = this.itemTypes().find(x => Number(x['id']) === Number(it['itemTypeId']));
+    let attrs: Record<string, any> = {};
+    try {
+      if (it['profileAttributesJson']) attrs = JSON.parse(String(it['profileAttributesJson']));
+    } catch { attrs = {}; }
+    return { kind: String(t?.['profileKind'] ?? 'Standard'), attrs };
+  }
+
   private emptyLine(): SalesLine {
     return {
-      itemId: 0, itemName: '', batchNo: '', colourId: null, sizeId: null, designId: null,
+      itemId: 0, itemName: '', batchNo: '', serialOrChassisNo: '', extraDetails: '', colourId: null, sizeId: null, designId: null,
       length: 0, width: 0, qty: 1, freeQty: 0, price: 0, mrp: 0, minSalesRate: 0,
       discountPercent: 0, gstPercent: 18, cigCessPercent: 0, cigCessPerUnit: 0
     };

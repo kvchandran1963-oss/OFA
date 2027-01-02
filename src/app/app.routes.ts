@@ -146,6 +146,28 @@ export const routes: Routes = [
         data: { module: 'branchSync' },
         loadComponent: () => import('./features/general/branch-sync-rules.component').then(m => m.BranchSyncRulesComponent)
       },
+      {
+        path: 'gen/data-import',
+        data: { module: 'general' },
+        loadComponent: () => import('./features/general/data-import-hub.component').then(m => m.DataImportHubComponent)
+      },
+      {
+        path: 'gen/mobile-tracking',
+        data: { module: 'general' },
+        loadComponent: () => import('./features/general/mobile-tracking.component').then(m => m.MobileTrackingComponent)
+      },
+      {
+        path: 'clinic',
+        data: { module: 'general' },
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'appointments' },
+          { path: 'appointments', data: { tab: 'calendar' }, loadComponent: () => import('./features/clinic/clinic-workspace.component').then(m => m.ClinicWorkspaceComponent) },
+          { path: 'patients', data: { tab: 'patients' }, loadComponent: () => import('./features/clinic/clinic-workspace.component').then(m => m.ClinicWorkspaceComponent) },
+          { path: 'consultation', data: { tab: 'consult' }, loadComponent: () => import('./features/clinic/clinic-workspace.component').then(m => m.ClinicWorkspaceComponent) },
+          { path: 'lab', data: { tab: 'lab' }, loadComponent: () => import('./features/clinic/clinic-workspace.component').then(m => m.ClinicWorkspaceComponent) },
+          { path: 'doctors', data: { tab: 'doctors' }, loadComponent: () => import('./features/clinic/clinic-workspace.component').then(m => m.ClinicWorkspaceComponent) }
+        ]
+      },
       // Dedicated Accounting Masters & Operations
       {
         path: 'acc',

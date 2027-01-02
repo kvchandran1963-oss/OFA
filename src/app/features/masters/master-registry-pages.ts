@@ -183,12 +183,28 @@ export class ItemTypesMasterPage {
   fields: [
     { key: 'code', label: 'Type Code', required: true, uppercase: true, placeholder: 'TRADING' },
     { key: 'name', label: 'Type Name', required: true, placeholder: 'Trading Goods' },
+    {
+      key: 'profileKind',
+      label: 'Industry Behavior Profile',
+      type: 'select',
+      defaultValue: 'Standard',
+      staticOptions: [
+        { value: 'Standard', label: 'Standard (General Retail / Wholesale)' },
+        { value: 'Medicine', label: 'Medicine / Pharmacy (Batch, Expiry, Rack, Temp)' },
+        { value: 'Vehicle', label: 'Vehicle Buy & Sell (Model Year, Chassis, Engine, Reg No)' },
+        { value: 'Electronics', label: 'Electronics / Mobiles (IMEI / Serial & Warranty)' },
+        { value: 'Grocery', label: 'Grocery / FMCG (Expiry, PLU Scale, MRP)' },
+        { value: 'Service', label: 'Service / Labour (Non-Stock)' }
+      ],
+      hint: 'Controls which specialized fields appear in Item Master, Purchase & Sales'
+    },
     { key: 'trackInventory', label: 'Track Inventory Stock', type: 'checkbox', defaultValue: true },
     { key: 'isActive', label: 'Active', type: 'checkbox', defaultValue: true }
   ],
   columns: [
     { key: 'code', label: 'Code', type: 'badge' },
     { key: 'name', label: 'Item Type Name' },
+    { key: 'profileKind', label: 'Profile', type: 'badge' },
     { key: 'trackInventory', label: 'Tracks Stock', type: 'bool', align: 'center' },
     { key: 'isActive', label: 'Active', type: 'bool', align: 'center' }
   ]
@@ -912,10 +928,39 @@ export class DevicesMasterPage {
       staticOptions: [
         { value: 'SalesRate', label: 'Sales Rate' },
         { value: 'Mrp', label: 'MRP' },
-        { value: 'WholesaleRate', label: 'Wholesale Rate' }
+        { value: 'WholesaleRate', label: 'Wholesale Rate' },
+        { value: 'SpecialRate', label: 'Special Rate' }
       ]
     },
-    { key: 'allowRateEdit', label: 'Allow Cashier Rate Edit', type: 'checkbox', defaultValue: true },
+    { key: 'maxDiscountPercent', label: 'Max Discount (%)', type: 'number', defaultValue: 100 },
+    { key: 'defaultSalesDocTypeId', label: 'Default Sales Bill Type', type: 'select', lookupEndpoint: 'document-types' },
+    { key: 'defaultOrderDocTypeId', label: 'Default Sales Order Type', type: 'select', lookupEndpoint: 'document-types' },
+    { key: 'defaultReturnDocTypeId', label: 'Default Sales Return Type', type: 'select', lookupEndpoint: 'document-types' },
+    { key: 'defaultReceiptDocTypeId', label: 'Default Receipt Type', type: 'select', lookupEndpoint: 'document-types' },
+    {
+      key: 'itemScope', label: 'Mobile Item Allocation', type: 'select', defaultValue: 'All',
+      staticOptions: [
+        { value: 'All', label: 'All Items' },
+        { value: 'ByCategory', label: 'Allocated Categories Only' },
+        { value: 'ByBrand', label: 'Allocated Brands Only' },
+        { value: 'BySupplier', label: 'Allocated Suppliers Only' }
+      ]
+    },
+    { key: 'allocatedCategoryIds', label: 'Allocated Category IDs (CSV)', placeholder: 'e.g. 1,2,5' },
+    { key: 'allocatedBrandIds', label: 'Allocated Brand IDs (CSV)', placeholder: 'e.g. 1,3' },
+    { key: 'allocatedSupplierIds', label: 'Allocated Supplier IDs (CSV)', placeholder: 'e.g. 4,8' },
+    {
+      key: 'customerScope', label: 'Mobile Customer Allocation', type: 'select', defaultValue: 'All',
+      staticOptions: [
+        { value: 'All', label: 'All Customers' },
+        { value: 'Own', label: 'Own / Assigned Customers Only' },
+        { value: 'Allocated', label: 'Allocated Areas / Routes Only' }
+      ]
+    },
+    { key: 'allocatedAreaIds', label: 'Allocated Area IDs (CSV)', placeholder: 'e.g. 1,2' },
+    { key: 'allocatedRouteIds', label: 'Allocated Route IDs (CSV)', placeholder: 'e.g. 1,3' },
+    { key: 'allowRateEdit', label: 'Allow Cashier / Mobile Rate Edit', type: 'checkbox', defaultValue: true },
+    { key: 'canViewPurchaseRate', label: 'Can View Purchase Cost', type: 'checkbox', defaultValue: false },
     { key: 'allowNegativeStock', label: 'Allow Negative Stock Billing', type: 'checkbox', defaultValue: false },
     { key: 'isActive', label: 'Active', type: 'checkbox', defaultValue: true }
   ],

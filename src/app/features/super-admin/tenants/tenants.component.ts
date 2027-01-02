@@ -327,13 +327,27 @@ const SECTION_TITLES: Record<string, { title: string; icon: string }> = {
                   }
                 </select>
               </td>
-              <td>{{ t.countryCode }} · {{ t.currencyCode }}</td>
+              <td>
+                <div>{{ t.countryCode }} · {{ t.currencyCode }}</div>
+                <select class="pkg-inline-sel" style="margin-top:0.25rem;" [ngModel]="regionFor(t)" (ngModelChange)="onChangeRegionPreset(t, $event)" title="Apply Country / Tax / Language Preset">
+                  <option value="India_GST">🇮🇳 India (GST · INR · Malayalam)</option>
+                  <option value="Gulf_VAT_KSA">🇸🇦 KSA (15% VAT · SAR · Arabic + ZATCA QR)</option>
+                  <option value="Gulf_VAT_UAE">🇦🇪 UAE (5% VAT · AED · Arabic + QR)</option>
+                  <option value="Gulf_VAT_OMN">🇴🇲 Oman (5% VAT · OMR · Arabic)</option>
+                  <option value="Gulf_VAT_BHR">🇧🇭 Bahrain (10% VAT · BHD · Arabic)</option>
+                </select>
+              </td>
               <td><span class="ofa-badge">{{ statusLabel(t.status) }}</span></td>
               <td>v{{ t.settingsVersion }}</td>
               <td>
-                <button type="button" class="mini-btn" (click)="openPolicyEditor(t)">
-                  <i class="fa-solid fa-sliders"></i> Manage Settings Policy
-                </button>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                  <button type="button" class="mini-btn" (click)="openPolicyEditor(t)">
+                    <i class="fa-solid fa-sliders"></i> Settings Policy
+                  </button>
+                  <button type="button" class="mini-btn" style="border-color:var(--ofa-primary);color:var(--ofa-primary);" [disabled]="seedingId() === t.id" (click)="seedFullDemo(t)">
+                    <i class="fa-solid fa-database"></i> {{ seedingId() === t.id ? 'Seeding...' : 'Seed 6k Demo Data' }}
+                  </button>
+                </div>
               </td>
             </tr>
           }
@@ -411,6 +425,7 @@ export class TenantsComponent implements OnInit {
   };
 
   readonly sectionKeys = computed(() => Array.from(new Set(this.catalogue().map(c => c.section))));
+  readonly seedingId = signal<number | null>(null);
 
   readonly visibleCatalogueItems = computed(() => {
     const sec = this.activeSection();
@@ -602,6 +617,39 @@ export class TenantsComponent implements OnInit {
         this.statusMessage.set(`Updated allowed settings policy for '${tenant.companyName}'.`);
         this.editingTenant.set(null);
         this.loadTenants();
+      }
+    });
+  }
+
+  regionFor(t: TenantSummaryRow): string {
+    if (t.countryCode === 'SA') return 'Gulf_VAT_KSA';
+    if (t.countryCode === 'AE') return 'Gulf_VAT_UAE';
+    if (t.countryCode === 'OM') return 'Gulf_VAT_OMN';
+    if (t.countryCode === 'BH') return 'Gulf_VAT_BHR';
+    return 'India_GST';
+  }
+
+  onChangeRegionPreset(t: TenantSummaryRow, regionProfile: string): void {
+    this.api.putSave(`super-admin/tenants/${t.id}/region-preset`, { regionProfile }).subscribe({
+      next: res => {
+        this.statusMessage.set(res.message || `Applied ${regionProfile} preset.`);
+        this.loadTenants();
+      },
+      error: err => this.statusMessage.set(err?.error?.message ?? 'Failed to apply region preset.')
+    });
+  }
+
+  seedFullDemo(t: TenantSummaryRow): void {
+    if (!confirm(`Seed 6,000 items (1,000 per type), 1,000 customers, 180 suppliers & Clinic data into "${t.companyName}"?`)) return;
+    this.seedingId.set(t.id);
+    this.api.postSave(`super-admin/tenants/${t.id}/seed-full-demo`, {}).subscribe({
+      next: res => {
+        this.seedingId.set(null);
+        this.statusMessage.set(res.message || `Full demo data seeded for ${t.tenantKey}.`);
+      },
+      error: err => {
+        this.seedingId.set(null);
+        this.statusMessage.set(err?.error?.message ?? 'Demo seed failed.');
       }
     });
   }

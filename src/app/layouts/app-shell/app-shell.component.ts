@@ -25,7 +25,7 @@ interface NavGroup {
   key: string;
   title: string;
   icon: string;
-  moduleArea: 'billing' | 'inventory' | 'accounting' | 'masters' | 'admin';
+  moduleArea: 'billing' | 'inventory' | 'accounting' | 'masters' | 'admin' | 'clinic';
   items: NavLinkItem[];
 }
 
@@ -125,6 +125,16 @@ const NAV_GROUPS: NavGroup[] = [
     ]
   },
   {
+    key: 'clinic', title: 'Clinic & EMR', icon: 'fa-solid fa-stethoscope', moduleArea: 'clinic',
+    items: [
+      { label: 'Appointments Calendar', route: '/clinic/appointments', icon: 'fa-solid fa-calendar-days', tenantOnly: true },
+      { label: 'Patients & History', route: '/clinic/patients', icon: 'fa-solid fa-hospital-user', tenantOnly: true },
+      { label: 'Doctor Consultation & Rx', route: '/clinic/consultation', icon: 'fa-solid fa-stethoscope', tenantOnly: true },
+      { label: 'Lab Tests & Results', route: '/clinic/lab', icon: 'fa-solid fa-flask-vial', tenantOnly: true },
+      { label: 'Doctors & Schedules', route: '/clinic/doctors', icon: 'fa-solid fa-user-doctor', tenantOnly: true }
+    ]
+  },
+  {
     key: 'admin', title: 'Company, Devices & Settings', icon: 'fa-solid fa-gear', moduleArea: 'admin',
     items: [
       { label: 'Company Profile & Terms', route: '/gen/company', icon: 'fa-solid fa-building', tenantOnly: true },
@@ -134,10 +144,12 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Currencies', route: '/gen/currencies', icon: 'fa-solid fa-coins', settingKey: 'partners.multiCurrencyEnabled', tenantOnly: true },
       { label: 'Promo Coupons', route: '/gen/coupons', icon: 'fa-solid fa-ticket', settingKey: 'billing.additionalLedgersEnabled', defaultSetting: true, tenantOnly: true },
       { label: 'POS Devices', route: '/gen/devices', icon: 'fa-solid fa-desktop', settingKey: 'sales.posEnabled', defaultSetting: true, tenantOnly: true },
+      { label: 'Mobile GPS & EOD Route', route: '/gen/mobile-tracking', icon: 'fa-solid fa-route', tenantOnly: true },
       { label: 'Printers Config', route: '/gen/printers', icon: 'fa-solid fa-print', tenantOnly: true },
       { label: 'Branch Auto-Sync Rules', route: '/gen/branch-sync-rules', icon: 'fa-solid fa-arrows-rotate', moduleKey: 'branchSync', tenantOnly: true },
       { label: 'Menu Permissions', route: '/gen/menu-permissions', icon: 'fa-solid fa-user-lock', tenantOnly: true },
       { label: 'Approval Settings', route: '/gen/approval-settings', icon: 'fa-solid fa-stamp', settingKey: 'documents.twoFactorPaymentApproval', tenantOnly: true },
+      { label: 'Excel Import & Templates', route: '/gen/data-import', icon: 'fa-solid fa-file-excel', tenantOnly: true },
       { label: 'Settings Hub', route: '/settings', icon: 'fa-solid fa-sliders', tenantOnly: true }
     ]
   }

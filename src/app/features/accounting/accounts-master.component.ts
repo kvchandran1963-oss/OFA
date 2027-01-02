@@ -3,18 +3,33 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MasterCacheStore } from '../../core/cache/master-cache.store';
 import { WorkContextStore } from '../../core/context/work-context.store';
+import { ExcelExchangeService } from '../../core/services/excel-exchange.service';
 import { OfaApiService } from '../../core/services/ofa-api.service';
+import { ExcelImportModalComponent } from '../../shared/ui/excel-import-modal.component';
 import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 
 @Component({
   selector: 'ofa-accounts-master',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, ExcelImportModalComponent],
   template: `
     <ofa-page-header
       title="Chart of Accounts (Multi-Layer Groups &amp; Ledgers)"
       subtitle="Create unlimited sub-groups inheriting parent Nature, Trading/P&amp;L section &amp; Cash Flow category">
+      <button type="button" class="ofa-btn ofa-btn-outline" (click)="showImportModal.set(true)">
+        <i class="fa-solid fa-file-import"></i> Import Excel
+      </button>
+      <button type="button" class="ofa-btn ofa-btn-outline" (click)="excel.exportWholeDataset('accounts')">
+        <i class="fa-solid fa-file-excel" style="color:#15803d;"></i> Export Excel (All)
+      </button>
     </ofa-page-header>
+
+    <ofa-excel-import-modal
+      kind="accounts"
+      [open]="showImportModal()"
+      (closed)="showImportModal.set(false)"
+      (imported)="onImported()">
+    </ofa-excel-import-modal>
 
     <div class="split-2">
       <form class="ofa-card form-stack" (ngSubmit)="saveSubGroup()">
@@ -82,7 +97,9 @@ import { PageHeaderComponent } from '../../shared/ui/page-header.component';
 export class AccountsMasterComponent implements OnInit {
   readonly cache = inject(MasterCacheStore);
   private readonly api = inject(OfaApiService);
+  readonly excel = inject(ExcelExchangeService);
   private readonly context = inject(WorkContextStore);
+  readonly showImportModal = signal(false);
   readonly Number = Number;
 
   readonly groups = signal<Record<string, unknown>[]>([]);
@@ -116,6 +133,11 @@ export class AccountsMasterComponent implements OnInit {
       this.groupForm.name = '';
       this.loadGroups();
     });
+  }
+
+  async onImported(): Promise<void> {
+    this.loadGroups();
+    await this.cache.syncNow();
   }
 
   saveLedger(): void {

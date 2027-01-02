@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { environment } from '../../../environments/environment';
 import { MasterCacheStore, MasterEntityName } from '../../core/cache/master-cache.store';
 import { ApiResponse } from '../../core/models/api-response.model';
+import { ExcelExchangeService, ExchangeKind } from '../../core/services/excel-exchange.service';
+import { ExcelImportModalComponent } from './excel-import-modal.component';
 import { PageHeaderComponent } from './page-header.component';
 
 export interface SelectOption {
@@ -59,16 +61,30 @@ export interface ErpMasterSchema {
 @Component({
   selector: 'ofa-erp-master-crud',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageHeaderComponent],
+  imports: [CommonModule, FormsModule, PageHeaderComponent, ExcelImportModalComponent],
   template: `
     <ofa-page-header [breadcrumb]="schema.breadcrumb" [title]="schema.title" [subtitle]="schema.subtitle">
-      <button type="button" class="ofa-btn ofa-btn-outline" (click)="exportCsv()">
-        <i class="fa-solid fa-file-csv"></i> Export CSV
+      @if (exchangeKind(); as ek) {
+        <button type="button" class="ofa-btn ofa-btn-outline" (click)="showImportModal.set(true)">
+          <i class="fa-solid fa-file-import"></i> Import Excel
+        </button>
+      }
+      <button type="button" class="ofa-btn ofa-btn-outline" (click)="exportExcel()">
+        <i class="fa-solid fa-file-excel" style="color:#15803d;"></i> Export Excel
       </button>
       <button type="button" class="ofa-btn ofa-btn-primary" (click)="openNew()">
         <i class="fa-solid fa-plus"></i> New {{ schema.singular }}
       </button>
     </ofa-page-header>
+
+    @if (exchangeKind(); as ek) {
+      <ofa-excel-import-modal
+        [kind]="ek"
+        [open]="showImportModal()"
+        (closed)="showImportModal.set(false)"
+        (imported)="onImported()">
+      </ofa-excel-import-modal>
+    }
 
     @if (showModal()) {
       <div class="ofa-modal-backdrop" (click)="closeModal()">
@@ -473,6 +489,40 @@ export class ErpMasterCrudComponent implements OnInit {
         this.loadErr.set(err?.error?.message ?? 'Delete failed.');
       }
     });
+  }
+
+  private readonly excel = inject(ExcelExchangeService);
+  readonly showImportModal = signal(false);
+
+  exchangeKind(): ExchangeKind | null {
+    const ep = (this.schema?.endpoint ?? '').toLowerCase();
+    if (ep.includes('units')) return 'units';
+    if (ep.includes('taxes')) return 'taxes';
+    if (ep.includes('categories')) return 'categories';
+    if (ep.includes('brands')) return 'brands';
+    if (ep.includes('godowns')) return 'godowns';
+    return null;
+  }
+
+  async onImported(): Promise<void> {
+    this.load();
+    if (this.schema.syncCacheKey) await this.cache.syncNow();
+  }
+
+  exportExcel(): void {
+    const ek = this.exchangeKind();
+    if (ek) {
+      this.excel.exportWholeDataset(ek);
+      return;
+    }
+    const out = this.filteredRows().map(r => {
+      const obj: Record<string, unknown> = {};
+      for (const c of this.schema.columns) {
+        obj[c.label] = c.type === 'lookup' ? this.resolveLookupText(c, r[c.key]) : (r[c.key] ?? '');
+      }
+      return obj;
+    });
+    this.excel.exportRowsToExcel(out, `${this.schema.singular.toLowerCase().replace(/\s+/g, '-')}-export.xlsx`, this.schema.singular);
   }
 
   exportCsv(): void {

@@ -366,13 +366,24 @@ export class InvoicePrintService {
     const partyState = isSales ? salesDoc.customerStateCode : purDoc.supplierStateCode;
     const partyPhone = isSales ? salesDoc.customerPhone : purDoc.supplierPhone;
 
+    const isVat = this.settings.getString('company.taxSystem', 'GST') === 'VAT'
+      || this.settings.getString('company.regionProfile', '').startsWith('Gulf');
+    const isArabic = this.settings.getString('company.language.secondary') === 'Arabic' || isVat;
+    const zatcaQr = this.settings.getBool('tax.zatcaQrEnabled', false) || isVat;
+    const vatTotal = doc.cgstTotal + doc.sgstTotal + doc.igstTotal;
+    const zatcaQrSvg = (zatcaQr && isSales)
+      ? renderQrSvg(this.buildZatcaTlvBase64(doc.companyName, doc.branchGstin || '300000000000003', `${docDate}T12:00:00Z`, doc.grandTotal, vatTotal), 86)
+      : '';
+
     const title = mode === 'PACKAGE_LIST'
       ? 'PACKING LIST'
       : mode === 'CARTON_SLIP'
         ? 'CARTON SLIP'
         : doc.isReturn
-          ? (isSales ? 'CREDIT NOTE / SALES RETURN' : 'DEBIT NOTE / PURCHASE RETURN')
-          : (cfg.headerTitle || doc.documentTypeName.toUpperCase());
+          ? (isSales ? (isArabic ? 'إشعار دائن · CREDIT NOTE' : 'CREDIT NOTE / SALES RETURN') : 'DEBIT NOTE / PURCHASE RETURN')
+          : isVat
+            ? (isArabic ? 'فاتورة ضريبية · TAX INVOICE' : 'VAT TAX INVOICE')
+            : (cfg.headerTitle || doc.documentTypeName.toUpperCase());
 
     const rowsHtml = doc.lines.map((l, idx) => {
       const rate = isSales ? (l as PrintableInvoice['lines'][number]).unitPrice : (l as PrintablePurchase['lines'][number]).purchaseRate;
@@ -451,7 +462,7 @@ export class InvoicePrintService {
         ${cfg.showLogo && cfg.logoText ? `<div class="logo-pill">${this.esc(cfg.logoText)}</div>` : ''}
         <h1>${this.esc(doc.companyName)}</h1>
         ${cfg.showCompanyAddress ? `<div>${this.esc(doc.branchName)} (State: ${this.esc(doc.branchStateCode)})</div>` : ''}
-        ${cfg.showGstin && doc.branchGstin ? `<div><strong>GSTIN:</strong> ${this.esc(doc.branchGstin)}</div>` : ''}
+        ${cfg.showGstin && doc.branchGstin ? `<div><strong>${isVat ? (isArabic ? 'VAT TRN / الرقم الضريبي:' : 'VAT TRN:') : 'GSTIN:'}</strong> ${this.esc(doc.branchGstin)}</div>` : ''}
       </div>
       <div>
         <span class="title-tag">${this.esc(title)}</span>
@@ -500,16 +511,16 @@ export class InvoicePrintService {
           ${upiQrSvg ? `<div style="margin-top:8px;display:flex;align-items:center;gap:8px;">${upiQrSvg}<div><small><strong>Scan &amp; Pay (UPI)</strong><br>${this.esc(cfg.upiId || 'Instant UPI')}</small></div></div>` : ''}
         </div>
         <div class="totals">
-          <div class="tot-row"><span>Taxable Value</span><span>${sym}${doc.taxableTotal.toFixed(2)}</span></div>
-          ${cfg.showTaxSplit && doc.cgstTotal > 0 ? `<div class="tot-row"><span>CGST</span><span>${sym}${doc.cgstTotal.toFixed(2)}</span></div>` : ''}
-          ${cfg.showTaxSplit && doc.sgstTotal > 0 ? `<div class="tot-row"><span>SGST</span><span>${sym}${doc.sgstTotal.toFixed(2)}</span></div>` : ''}
-          ${cfg.showTaxSplit && doc.igstTotal > 0 ? `<div class="tot-row"><span>IGST</span><span>${sym}${doc.igstTotal.toFixed(2)}</span></div>` : ''}
-          ${!cfg.showTaxSplit && (doc.cgstTotal + doc.sgstTotal + doc.igstTotal) > 0 ? `<div class="tot-row"><span>Total GST</span><span>${sym}${(doc.cgstTotal + doc.sgstTotal + doc.igstTotal).toFixed(2)}</span></div>` : ''}
+          <div class="tot-row"><span>${isArabic ? 'Taxable / الخاضع للضريبة' : 'Taxable Value'}</span><span>${sym}${doc.taxableTotal.toFixed(2)}</span></div>
+          ${!isVat && cfg.showTaxSplit && doc.cgstTotal > 0 ? `<div class="tot-row"><span>CGST</span><span>${sym}${doc.cgstTotal.toFixed(2)}</span></div>` : ''}
+          ${!isVat && cfg.showTaxSplit && doc.sgstTotal > 0 ? `<div class="tot-row"><span>SGST</span><span>${sym}${doc.sgstTotal.toFixed(2)}</span></div>` : ''}
+          ${!isVat && cfg.showTaxSplit && doc.igstTotal > 0 ? `<div class="tot-row"><span>IGST</span><span>${sym}${doc.igstTotal.toFixed(2)}</span></div>` : ''}
+          ${(isVat || !cfg.showTaxSplit) && vatTotal > 0 ? `<div class="tot-row"><span>${isVat ? (isArabic ? 'VAT / ضريبة القيمة المضافة' : 'Total VAT') : 'Total GST'}</span><span>${sym}${vatTotal.toFixed(2)}</span></div>` : ''}
           ${cfg.showCess && doc.cessTotal > 0 ? `<div class="tot-row"><span>Cess</span><span>${sym}${doc.cessTotal.toFixed(2)}</span></div>` : ''}
           ${cfg.showCigCess && doc.cigaretteCessTotal > 0 ? `<div class="tot-row"><span>Cigarette Cess</span><span>${sym}${doc.cigaretteCessTotal.toFixed(2)}</span></div>` : ''}
           ${doc.otherCharges !== 0 ? `<div class="tot-row"><span>Other Charges</span><span>${sym}${doc.otherCharges.toFixed(2)}</span></div>` : ''}
           ${doc.roundOff !== 0 ? `<div class="tot-row"><span>Round Off</span><span>${doc.roundOff.toFixed(2)}</span></div>` : ''}
-          <div class="tot-row grand"><span>Grand Total</span><span>${sym}${doc.grandTotal.toFixed(2)}</span></div>
+          <div class="tot-row grand"><span>${isArabic ? 'Grand Total / الإجمالي' : 'Grand Total'}</span><span>${sym}${doc.grandTotal.toFixed(2)}</span></div>
         </div>
       </div>
     ` : ''}
@@ -521,6 +532,12 @@ export class InvoicePrintService {
         ${cfg.showDeclaration && doc.companyDeclaration ? `<div>${this.esc(doc.companyDeclaration)}</div>` : ''}
         ${cfg.footerNote ? `<div style="margin-top:4px;font-style:italic;">${this.esc(cfg.footerNote)}</div>` : ''}
       </div>
+      ${zatcaQrSvg ? `
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${zatcaQrSvg}
+          <div style="font-size:9px;color:#334155;"><strong>ZATCA QR</strong><br>فاتورة إلكترونية</div>
+        </div>
+      ` : ''}
       ${cfg.showSignature && !isThermal ? `
         <div class="sign-box">
           <div style="height:26px;"></div>
@@ -541,6 +558,25 @@ export class InvoicePrintService {
   ): void {
     const html = this.buildBarcodeSheetHtml(batch, { companyName, template });
     this.openPrintWindow(html);
+  }
+
+  buildZatcaTlvBase64(sellerName: string, vatTrn: string, isoTimestamp: string, totalWithVat: number, vatAmount: number): string {
+    const enc = new TextEncoder();
+    const fields: [number, string][] = [
+      [1, sellerName || 'Company'],
+      [2, vatTrn || '300000000000003'],
+      [3, isoTimestamp],
+      [4, totalWithVat.toFixed(2)],
+      [5, vatAmount.toFixed(2)]
+    ];
+    const chunks: number[] = [];
+    for (const [tag, val] of fields) {
+      const bytes = enc.encode(val);
+      chunks.push(tag, bytes.length, ...bytes);
+    }
+    let bin = '';
+    for (const b of chunks) bin += String.fromCharCode(b);
+    return btoa(bin);
   }
 
   buildBarcodeSheetHtml(

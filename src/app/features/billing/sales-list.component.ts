@@ -4,7 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { WorkContextStore } from '../../core/context/work-context.store';
 import { InvoicePrintService, PrintableInvoice, PrintTemplateRecord } from '../../core/print/invoice-print.service';
+import { ExcelExchangeService } from '../../core/services/excel-exchange.service';
 import { OfaApiService } from '../../core/services/ofa-api.service';
+import { ExcelImportModalComponent } from '../../shared/ui/excel-import-modal.component';
+import { PagerComponent } from '../../shared/ui/pager.component';
 
 interface SalesRow {
   id: number;
@@ -28,7 +31,7 @@ interface SalesRow {
 @Component({
   selector: 'ofa-sales-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, ExcelImportModalComponent, PagerComponent],
   template: `
     <div class="tx-page">
       <div class="tx-top-bar">
@@ -40,10 +43,19 @@ interface SalesRow {
           </div>
         </div>
         <div class="tx-top-actions">
+          <button type="button" class="ofa-btn ofa-btn-outline" (click)="showImportModal.set(true)"><i class="fa-solid fa-file-import"></i> Import Excel</button>
+          <button type="button" class="ofa-btn ofa-btn-outline" (click)="excel.exportWholeDataset('sales')"><i class="fa-solid fa-file-excel" style="color:#15803d;"></i> Export Excel</button>
           <button type="button" class="ofa-btn ofa-btn-outline" (click)="load()"><i class="fa-solid fa-rotate"></i> Refresh</button>
           <a routerLink="/bill/sales/new" class="ofa-btn ofa-btn-primary"><i class="fa-solid fa-plus"></i> Add Sales</a>
         </div>
       </div>
+
+      <ofa-excel-import-modal
+        kind="sales"
+        [open]="showImportModal()"
+        (closed)="showImportModal.set(false)"
+        (imported)="load()">
+      </ofa-excel-import-modal>
 
       <div class="ofa-card">
 
@@ -137,6 +149,13 @@ interface SalesRow {
           </tbody>
         </table>
       </div>
+      <ofa-pager
+        [totalCount]="totalCount()"
+        [page]="currentPage()"
+        [pageSize]="pageSize()"
+        (pageChange)="goToPage($event)"
+        (pageSizeChange)="onPageSizeChange($event)">
+      </ofa-pager>
     </div>
     </div>
   `,
@@ -168,6 +187,8 @@ export class SalesListComponent implements OnInit {
   private readonly api = inject(OfaApiService);
   private readonly context = inject(WorkContextStore);
   private readonly printSvc = inject(InvoicePrintService);
+  readonly excel = inject(ExcelExchangeService);
+  readonly showImportModal = signal(false);
 
   defaultDateFilter = false;
   fromDate = '';
@@ -175,6 +196,9 @@ export class SalesListComponent implements OnInit {
   search = '';
 
   readonly rows = signal<SalesRow[]>([]);
+  readonly totalCount = signal(0);
+  readonly currentPage = signal(1);
+  readonly pageSize = signal(25);
   readonly selectedIds = signal<number[]>([]);
   readonly ewayPreview = signal<Record<string, unknown> | null>(null);
   readonly printFormats = signal<PrintTemplateRecord[]>([]);
@@ -187,12 +211,13 @@ export class SalesListComponent implements OnInit {
     this.load();
   }
 
-  load(): void {
+  load(resetPage = false): void {
+    if (resetPage) this.currentPage.set(1);
     const today = new Date().toISOString().slice(0, 10);
     const from = this.defaultDateFilter ? today : (this.fromDate || undefined);
     const to = this.defaultDateFilter ? today : (this.toDate || undefined);
 
-    this.api.getSales(1, 50, {
+    this.api.getSales(this.currentPage(), this.pageSize(), {
       branchId: this.context.branchId(),
       fromDate: from,
       toDate: to,
@@ -200,8 +225,19 @@ export class SalesListComponent implements OnInit {
     }).subscribe(res => {
       if (res.success && res.data) {
         this.rows.set(res.data.items as SalesRow[]);
+        this.totalCount.set(Number(res.data.totalCount ?? 0));
       }
     });
+  }
+
+  goToPage(p: number): void {
+    this.currentPage.set(Math.max(1, p));
+    this.load(false);
+  }
+
+  onPageSizeChange(sz: number): void {
+    this.pageSize.set(sz || 25);
+    this.load(true);
   }
 
   isSelected(id: number): boolean {

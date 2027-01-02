@@ -17,8 +17,11 @@ import {
   ParsedPdfCandidateItem,
   ParsedPurchasePdfResponse
 } from '../../core/services/ofa-api.service';
+import { ExcelExchangeService } from '../../core/services/excel-exchange.service';
 import { SettingsStore } from '../../core/settings/settings.store';
 import { ErpAutocompleteComponent } from '../../shared/ui/erp-autocomplete.component';
+import { ExcelImportModalComponent } from '../../shared/ui/excel-import-modal.component';
+import { PagerComponent } from '../../shared/ui/pager.component';
 
 interface PurchaseEntryLine {
   itemId: number;
@@ -34,6 +37,8 @@ interface PurchaseEntryLine {
   salesRate: number;
   discountPercent: number;
   marginPercent: number;
+  serialOrChassisNo?: string;
+  extraDetails?: string;
   pdfExtractedName?: string;
   pdfExtractedCode?: string | null;
   pdfExtractedBarcode?: string | null;
@@ -72,7 +77,7 @@ interface PurchaseBarcodeStageRow {
 @Component({
   selector: 'ofa-purchases',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, ErpAutocompleteComponent],
+  imports: [CommonModule, FormsModule, RouterLink, ErpAutocompleteComponent, ExcelImportModalComponent, PagerComponent],
   template: `
     @if (mode() === 'list') {
       <div class="tx-page">
@@ -91,6 +96,12 @@ interface PurchaseBarcodeStageRow {
                 @for (pf of purchasePrintFormats(); track pf.code) { <option [value]="pf.code">{{ pf.name }} ({{ pf.paperSize }})</option> }
               </select>
             }
+            <button type="button" class="ofa-btn ofa-btn-outline" (click)="showImportModal.set(true)">
+              <i class="fa-solid fa-file-import"></i> Import Excel
+            </button>
+            <button type="button" class="ofa-btn ofa-btn-outline" (click)="excel.exportWholeDataset('purchases')">
+              <i class="fa-solid fa-file-excel" style="color:#15803d;"></i> Export Excel
+            </button>
             <button type="button" class="ofa-btn ofa-btn-outline" (click)="load()">
               <i class="fa-solid fa-rotate"></i> Refresh
             </button>
@@ -148,6 +159,13 @@ interface PurchaseBarcodeStageRow {
           </div>
         }
 
+        <ofa-excel-import-modal
+          kind="purchases"
+          [open]="showImportModal()"
+          (closed)="showImportModal.set(false)"
+          (imported)="load()">
+        </ofa-excel-import-modal>
+
         <div class="ofa-card">
           <div class="tx-list-toolbar">
             <div class="tx-list-filters">
@@ -185,6 +203,13 @@ interface PurchaseBarcodeStageRow {
               </tbody>
             </table>
           </div>
+          <ofa-pager
+            [totalCount]="totalBills()"
+            [page]="billPage()"
+            [pageSize]="billPageSize()"
+            (pageChange)="goToBillPage($event)"
+            (pageSizeChange)="onBillPageSizeChange($event)">
+          </ofa-pager>
         </div>
       </div>
     } @else {
@@ -509,6 +534,26 @@ interface PurchaseBarcodeStageRow {
                             subPrefix="Pur ₹"
                             placeholder="Scan barcode or type item..."
                             (ngModelChange)="onLineItemPicked(l, $event)"></ofa-erp-autocomplete>
+                          @if (itemProfile(l.itemId); as prof) {
+                            @if (prof.kind === 'Vehicle') {
+                              <div style="display:flex;gap:0.35rem;margin-top:0.3rem;flex-wrap:wrap;">
+                                <input [(ngModel)]="l.serialOrChassisNo" [ngModelOptions]="{standalone: true}" placeholder="Chassis / Reg No" style="flex:1;min-width:120px;height:28px;font-size:0.75rem;" />
+                                <input [(ngModel)]="l.extraDetails" [ngModelOptions]="{standalone: true}" placeholder="Model Year / Engine No" style="flex:1;min-width:120px;height:28px;font-size:0.75rem;" />
+                              </div>
+                            } @else if (prof.kind === 'Electronics') {
+                              <div style="margin-top:0.3rem;">
+                                <input [(ngModel)]="l.serialOrChassisNo" [ngModelOptions]="{standalone: true}" placeholder="IMEI / Serial No" style="width:100%;height:28px;font-size:0.75rem;" />
+                              </div>
+                            } @else if (prof.kind === 'Medicine') {
+                              <div style="display:flex;gap:0.35rem;margin-top:0.25rem;flex-wrap:wrap;font-size:0.72rem;color:#0369a1;">
+                                <span style="background:#e0f2fe;padding:0.1rem 0.4rem;border-radius:4px;">{{ prof.attrs['storageTemp'] || 'Room Temp' }} · {{ prof.attrs['scheduleType'] || 'OTC' }}</span>
+                                @if (!settings.getBool('inventory.batchTrackingEnabled')) {
+                                  <input [(ngModel)]="l.batchNo" [ngModelOptions]="{standalone: true}" placeholder="Batch #" style="width:80px;height:26px;font-size:0.74rem;" />
+                                  <input type="date" [(ngModel)]="l.expiryDate" [ngModelOptions]="{standalone: true}" style="width:120px;height:26px;font-size:0.74rem;" />
+                                }
+                              </div>
+                            }
+                          }
                           @if (l.pdfExtractedName) {
                             <div class="pdf-line-meta">
                               @if (l.itemId > 0) {
@@ -759,6 +804,8 @@ interface PurchaseBarcodeStageRow {
 export class PurchasesComponent implements OnInit {
   readonly cache = inject(MasterCacheStore);
   readonly settings = inject(SettingsStore);
+  readonly excel = inject(ExcelExchangeService);
+  readonly showImportModal = signal(false);
   private readonly calculator = inject(TransactionCalculatorService);
   private readonly api = inject(OfaApiService);
   private readonly context = inject(WorkContextStore);
@@ -771,6 +818,9 @@ export class PurchasesComponent implements OnInit {
   readonly errMsg = signal('');
   readonly okMsg = signal('');
   readonly bills = signal<Record<string, unknown>[]>([]);
+  readonly totalBills = signal(0);
+  readonly billPage = signal(1);
+  readonly billPageSize = signal(25);
   readonly loadedBillNumber = signal<string | null>(null);
   readonly currencies = signal<Record<string, any>[]>([]);
   readonly godowns = signal<Record<string, any>[]>([]);
@@ -782,6 +832,7 @@ export class PurchasesComponent implements OnInit {
   readonly extraLedgers = signal<ExtraLedgerRow[]>([]);
 
   readonly purchasePrintFormats = signal<PrintTemplateRecord[]>([]);
+  readonly itemTypes = signal<Record<string, any>[]>([]);
   readonly barcodeTemplates = signal<BarcodeTemplateRecord[]>([]);
   selectedPurchaseFormatCode = '';
   selectedBcTemplateId: number | null = null;
@@ -875,6 +926,7 @@ export class PurchasesComponent implements OnInit {
       this.pdfPanelOpen.set(true);
     }
     const branchId = this.context.branchId();
+    this.api.getList('masters/item-types').subscribe(r => r.success && r.data && this.itemTypes.set(r.data));
     this.load();
     this.api.getGodowns(branchId).subscribe({
       next: r => {
@@ -953,7 +1005,20 @@ export class PurchasesComponent implements OnInit {
   supplierName(id: unknown): string {
     return String(this.cache.suppliers().find(s => Number(s['id']) === Number(id))?.['name'] ?? `#${id}`);
   }
-  load(): void { this.api.getPurchases(1, 100).subscribe({ next: res => res.success && res.data && this.bills.set(res.data.items as Record<string, unknown>[]), error: () => {} }); }
+  load(resetPage = false): void {
+    if (resetPage) this.billPage.set(1);
+    this.api.getPurchases(this.billPage(), this.billPageSize()).subscribe({
+      next: res => {
+        if (res.success && res.data) {
+          this.bills.set(res.data.items as Record<string, unknown>[]);
+          this.totalBills.set(Number(res.data.totalCount ?? 0));
+        }
+      },
+      error: () => {}
+    });
+  }
+  goToBillPage(p: number): void { this.billPage.set(Math.max(1, p)); this.load(false); }
+  onBillPageSizeChange(sz: number): void { this.billPageSize.set(sz || 25); this.load(true); }
   addLine(): void { this.lines.update(arr => [this.emptyLine(), ...arr]); this.touch(); }
   addLines(n: number): void { this.lines.update(arr => [...Array.from({ length: n }, () => this.emptyLine()), ...arr]); this.touch(); }
   removeLine(idx: number): void { this.lines.update(arr => arr.filter((_, i) => i !== idx)); this.touch(); }
@@ -1448,7 +1513,19 @@ export class PurchasesComponent implements OnInit {
     });
   }
 
+  itemProfile(itemId: number): { kind: string; attrs: Record<string, any> } {
+    if (!itemId) return { kind: 'Standard', attrs: {} };
+    const it = this.cache.items().find(x => Number(x['id']) === Number(itemId));
+    if (!it) return { kind: 'Standard', attrs: {} };
+    const t = this.itemTypes().find(x => Number(x['id']) === Number(it['itemTypeId']));
+    let attrs: Record<string, any> = {};
+    try {
+      if (it['profileAttributesJson']) attrs = JSON.parse(String(it['profileAttributesJson']));
+    } catch { attrs = {}; }
+    return { kind: String(t?.['profileKind'] ?? 'Standard'), attrs };
+  }
+
   private emptyLine(): PurchaseEntryLine {
-    return { itemId: 0, colourId: null, sizeId: null, designId: null, batchNo: '', expiryDate: '', quantity: 1, freeQuantity: 0, purchaseRate: 0, mrp: 0, salesRate: 0, discountPercent: 0, marginPercent: 20 };
+    return { itemId: 0, colourId: null, sizeId: null, designId: null, batchNo: '', expiryDate: '', serialOrChassisNo: '', extraDetails: '', quantity: 1, freeQuantity: 0, purchaseRate: 0, mrp: 0, salesRate: 0, discountPercent: 0, marginPercent: 20 };
   }
 }
